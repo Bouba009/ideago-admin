@@ -56,6 +56,7 @@ small{color:#5d6786}
       <label class="sw"><input type="checkbox" id="maint">وضع الصيانة</label>
       <button id="saveSettings">حفظ</button>
     </div></section>
+    <section id="projects" hidden><div id="jlist"></div></section>
     <section id="ai" hidden>
       <form class="card" id="pform">
         <h3>إضافة أو تعديل API</h3>
@@ -86,7 +87,7 @@ const fail = e => { console.error(e); say("خطأ: " + (e.code || e.message)); }
 const day = d => d.toLocaleDateString("en-CA", {timeZone:"Africa/Algiers"});
 const date = t => t?.toDate ? t.toDate().toLocaleString("fr-DZ") : "";
 
-const TABS = {stats:"الإحصائيات", users:"المستخدمون", inbox:"الرسائل", content:"المحتوى", settings:"الإعدادات", ai:"API الذكاء"};
+const TABS = {stats:"الإحصائيات", users:"المستخدمون", inbox:"الرسائل", projects:"المشاريع", content:"المحتوى", settings:"الإعدادات", ai:"API الذكاء"};
 for(const [k,v] of Object.entries(TABS)){
   const b = document.createElement("button"); b.textContent = v; b.dataset.k = k; b.onclick = () => show(k);
   document.querySelector("nav").append(b);
@@ -95,7 +96,7 @@ let users = [], site = {};
 function show(k){
   document.querySelectorAll("section").forEach(s => s.hidden = s.id !== k);
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.k === k));
-  ({stats:loadStats, users:loadUsers, inbox:loadInbox, content:loadSite, settings:loadSite, ai:() => providers("list")}[k])()?.catch(fail);
+  ({stats:loadStats, users:loadUsers, inbox:loadInbox, projects:loadProjects, content:loadSite, settings:loadSite, ai:() => providers("list")}[k])()?.catch(fail);
 }
 async function loadStats(){
   const from = day(new Date(Date.now() - 31*864e5)), today = day(new Date());
@@ -215,11 +216,54 @@ $("plist").onclick = async e => {
   try{ await providers(a, {id}) }catch(err){ fail(err) }
 };
 
+/* ---------- مشاريع الاستثمار ---------- */
+const GOAL = {shares:"بيع أسهم", sale:"بيع المشروع", partner:"شريك", investor:"مستثمر", consulting:"استشارة ومرافقة"};
+const STATUS = {pending:"⏳ قيد الدراسة", approved:"✅ منشور", rejected:"✖ مرفوض"};
+const CERT = {startup:"Label مؤسسة ناشئة", innovative:"Label مشروع مبتكر", patent:"براءة اختراع", brand:"علامة مسجلة", incubator:"شهادة حاضنة", other:"شهادة أخرى"};
+const MIME = {pdf:"application/pdf", jpg:"image/jpeg", ppt:"application/vnd.ms-powerpoint", pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"};
+const fileIds = (p, kind) => Array.from({length:Math.min(10, p[kind + "Parts"] || 0)}, (_,i) => kind + "_" + i);
+/* يجمع أجزاء الملف ثم ينزّله */
+async function download(p, kind){
+  const ext = String(p[kind + "Name"]).split(".").pop().toLowerCase();
+  if(!MIME[ext]) throw new Error("صيغة غير مقبولة");
+  const col = db.collection("submissions").doc(p.id).collection("files");
+  const docs = await Promise.all(fileIds(p, kind).map(i => col.doc(i).get()));
+  if(!docs.length || docs.some(d => !d.exists)) throw new Error("الملف ناقص، لم يكتمل رفعه");
+  const bin = atob(docs.map(d => d.data().data).join("")), bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], {type:MIME[ext]}));
+  a.download = `${kind === "proof" ? "certificate" : "presentation"}-${p.id}.${ext}`; a.click();
+}
+let subs = [];
+async function loadProjects(){
+  const s = await db.collection("submissions").orderBy("createdAt","desc").limit(100).get();
+  subs = s.docs.map(d => ({id:d.id, ...d.data()}));
+  $("jlist").innerHTML = subs.map(p => `<div class="card" data-id="${esc(p.id)}"><b>${esc(p.project)}</b> — ${STATUS[p.status] || ""}<br>
+    ${esc(p.owner)} · <span dir="ltr">${esc(p.phone)} · ${esc(p.email)}</span><br>${esc(p.address)}<br>
+    <small>${[].concat(p.certs || []).map(c => esc(CERT[c] || c)).join("، ")}<br>يبحث عن: ${[].concat(p.goals || []).map(g => esc(GOAL[g] || g)).join("، ")} · ${date(p.createdAt)}</small>
+    <p style="white-space:pre-wrap"><b>النبذة (تُنشر):</b> ${esc(p.desc)}</p><p style="white-space:pre-wrap"><b>الاحتياج والشروط (سرّي):</b> ${esc(p.needs)}</p>
+    <button class="alt" data-a="proof">تحميل الشهادة</button><button class="alt" data-a="deck">تحميل العرض</button><br>
+    <button data-a="ok">موافقة ونشر</button><button class="alt" data-a="no">رفض / إلغاء النشر</button><button class="del" data-a="del">حذف</button></div>`).join("") || "<p>لا توجد ملفات</p>";
+}
+$("jlist").onclick = async e => {
+  const a = e.target.dataset.a; if(!a) return;
+  const p = subs.find(x => x.id === e.target.closest("[data-id]").dataset.id);
+  const sub = db.collection("submissions").doc(p.id), pub = db.collection("listings").doc(p.id), batch = db.batch();
+  if(a === "proof" || a === "deck") return download(p, a).catch(fail);
+  if(a === "ok"){
+    if(!confirm("تأكدت من وثيقة الوسم؟ سيُنشر المشروع للجميع.")) return;
+    batch.set(pub, {project:p.project, certs:p.certs || [], goals:p.goals, sector:p.sector, desc:p.desc, logo:p.logo || "", publishedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    batch.update(sub, {status:"approved"});
+  } else if(a === "no"){ batch.delete(pub); batch.update(sub, {status:"rejected"}); }
+  else { if(!confirm("حذف الملف نهائياً؟")) return; batch.delete(pub); [...fileIds(p,"proof"), ...fileIds(p,"deck")].forEach(i => batch.delete(sub.collection("files").doc(i))); batch.delete(sub); }
+  try{ await batch.commit(); say("تم"); await loadProjects(); }catch(err){ fail(err) }
+};
+
 $("login").onsubmit = e => { e.preventDefault(); $("lerr").textContent = ""; auth.signInWithEmailAndPassword($("em").value, $("pw").value).catch(err => $("lerr").textContent = "تعذّر الدخول (" + err.code + ")"); };
 $("out").onclick = () => auth.signOut();
 auth.onAuthStateChanged(async u => {
   $("app").hidden = true; $("out").hidden = !u; $("login").hidden = false;
-  if(!u){ ["ulist","mlist","plist"].forEach(i => $(i).innerHTML = ""); users = []; return; }
+  if(!u){ ["ulist","mlist","plist","jlist"].forEach(i => $(i).innerHTML = ""); users = []; return; }
   try{
     if(!(await db.collection("admins").doc(u.uid).get()).exists) throw {code:"not-admin"};
     $("login").hidden = true; $("app").hidden = false; blank(); show("stats");
