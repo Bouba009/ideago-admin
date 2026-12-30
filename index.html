@@ -76,7 +76,6 @@ small{color:#5d6786}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 "use strict";
-const WORKER_URL = "";   // نفس رابط الـ Worker المستعمل في الموقع
 const firebaseConfig = {apiKey:"AIzaSyAEeQam06ADhrSLTelCDEkHt8ycs3IUsAk",authDomain:"ideago-c6d61.firebaseapp.com",projectId:"ideago-c6d61",storageBucket:"ideago-c6d61.firebasestorage.app",messagingSenderId:"95194288729",appId:"1:95194288729:web:d0c6c82fa38ba266add748"};
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
@@ -176,15 +175,31 @@ $("saveContent").onclick = () => {
 };
 $("saveSettings").onclick = () => save({limit: Math.max(0, parseInt($("limit").value) || 0), chatOn:$("chatOn").checked, maintenance:$("maint").checked});
 
+/* المفاتيح في private/ai (للمدير فقط)، والمفعّل وحده يُنسخ إلى config/ai ليستعمله الموقع */
 async function providers(action, extra = {}){
-  if(!WORKER_URL){ $("plist").innerHTML = '<div class="card">أضف رابط الـ Worker في WORKER_URL داخل admin.html</div>'; return; }
-  const r = await fetch(WORKER_URL, {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer " + await auth.currentUser.getIdToken()}, body:JSON.stringify({type:"admin", action, ...extra})});
-  const d = await r.json().catch(() => ({}));
-  if(!r.ok) throw new Error(d.error || r.status);
-  $("plist").innerHTML = d.list.map(p => `<div class="card" data-id="${esc(p.id)}"><b>${esc(p.name)}</b>${p.id === d.active ? " ✅ مفعّل" : ""}<br>
-    <small dir="ltr">${esc(p.model)} · ${esc(p.hint)}<br>${esc(p.url)}</small><br>
-    <button data-a="activate">تفعيل</button><button class="alt" data-a="edit">تعديل</button><button class="del" data-a="delete">حذف</button></div>`).join("") || '<div class="card">لا يوجد API مضاف. يُستعمل OPENROUTER_KEY المحفوظ في Cloudflare.</div>';
-  providers.list = d.list;
+  const priv = db.collection("private").doc("ai"), pub = db.collection("config").doc("ai");
+  const st = (await priv.get()).data() || {active:"", list:[]};
+  if(action === "save"){
+    const n = extra.provider, old = st.list.find(x => x.id === n.id);
+    if(!n.url.startsWith("https://")) throw new Error("الرابط لازم يبدأ بـ https");
+    if(!n.key && !old) throw new Error("أدخل مفتاح API");
+    if(!n.key && old.url !== n.url) throw new Error("تغير الرابط، أعد إدخال المفتاح");
+    const p = {...n, id: old?.id || db.collection("private").doc().id, key: n.key || old.key};
+    st.list = old ? st.list.map(x => x.id === p.id ? p : x) : [...st.list, p];
+    st.active ||= p.id;
+  } else if(action === "delete"){
+    st.list = st.list.filter(x => x.id !== extra.id); if(st.active === extra.id) st.active = "";
+  } else if(action === "activate") st.active = extra.id;
+  if(action !== "list"){
+    const act = st.list.find(x => x.id === st.active), batch = db.batch();
+    batch.set(priv, st);
+    if(act) batch.set(pub, {url:act.url, model:act.model, key:act.key}); else batch.delete(pub);
+    await batch.commit();
+  }
+  $("plist").innerHTML = st.list.map(p => `<div class="card" data-id="${esc(p.id)}"><b>${esc(p.name)}</b>${p.id === st.active ? " ✅ مفعّل" : ""}<br>
+    <small dir="ltr">${esc(p.model)} · ••••${esc(p.key.slice(-4))}<br>${esc(p.url)}</small><br>
+    <button data-a="activate">تفعيل</button><button class="alt" data-a="edit">تعديل</button><button class="del" data-a="delete">حذف</button></div>`).join("") || '<div class="card">لا يوجد API مضاف، الشات متوقف. أضف واحداً.</div>';
+  providers.list = st.list;
 }
 const blank = () => { $("pid").value = ""; $("purl").value = "https://openrouter.ai/api/v1/chat/completions"; $("pmodel").value = "openrouter/free"; };
 $("pform").onreset = () => setTimeout(blank);
