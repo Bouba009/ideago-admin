@@ -81,8 +81,24 @@ small{color:#5d6786}label{font-size:.85rem;font-weight:800}
     <section id="projects" hidden><div class="bar"><input id="jq" placeholder="ابحث"><select id="jst"><option value="">كل الحالات</option><option value="pending">قيد الدراسة</option><option value="approved">منشور</option><option value="rejected">مرفوض</option></select><button id="jcsv" class="alt">تصدير CSV</button></div><div id="jlist"></div></section>
     <section id="services" hidden><div class="bar"><input id="vq" placeholder="ابحث"><select id="vst"><option value="">كل الحالات</option><option value="new">جديد</option><option value="progress">قيد المتابعة</option><option value="done">منتهي</option></select><button id="vcsv" class="alt">تصدير CSV</button></div><div id="vlist"></div></section>
     <section id="payments" hidden><div class="bar"><input id="yq" placeholder="ابحث"><select id="yst"><option value="">كل الحالات</option><option value="pending">ينتظر التحقق</option><option value="approved">مقبول</option><option value="rejected">مرفوض</option></select><button id="ycsv" class="alt">تصدير CSV</button></div><div id="ylist"></div></section>
+    <section id="promo" hidden><form class="card" id="mform">
+      <h3>إعلان الدخول للموقع</h3>
+      <label class="sw"><input type="checkbox" id="mon"> الإعلان مفعّل</label>
+      <input id="mtitle" placeholder="العنوان" maxlength="100">
+      <textarea id="mtext" rows="3" placeholder="نص الإعلان" maxlength="600"></textarea>
+      <label>صورة</label><input type="file" id="mimg" accept="image/*"><label class="sw"><input type="checkbox" id="mnoimg"> حذف الصورة الحالية</label><div id="mprev"></div>
+      <label>أو رابط فيديو (يوتيوب أو mp4)</label><input id="mvideo" dir="ltr" placeholder="https://">
+      <label>زر في الإعلان (اختياري)</label><input id="mlinkText" placeholder="نص الزر" maxlength="40"><input id="mlink" dir="ltr" placeholder="https://... أو #courses">
+      <label>متى يتكرر</label><select id="mmode"><option value="once">مرة واحدة لكل زائر (أول دخول)</option><option value="repeat">يتكرر كل مدة</option></select>
+      <label>المدة بالساعات (عند التكرار)</label><input id="mhours" type="number" min="1" value="24">
+      <label>يظهر بعد كم ثانية من الدخول</label><input id="mdelay" type="number" min="0" max="600" value="0">
+      <label>زر الإغلاق يتفعل بعد (ثوان)</label><input id="mclose" type="number" min="0" max="30" value="5">
+      <label>من تاريخ (اختياري)</label><input id="mfrom" type="date">
+      <label>إلى تاريخ (اختياري)</label><input id="mto" type="date">
+      <button>حفظ الإعلان</button></form></section>
     <section id="courses" hidden>
       <form class="card" id="cform"><h3>إضافة أو تعديل دورة</h3><input type="hidden" id="cid">
+        <label>صورة الدورة</label><input type="file" id="cimg" accept="image/*"><label class="sw"><input type="checkbox" id="cnoimg"> حذف الصورة الحالية</label>
         <input id="ctitle" placeholder="عنوان الدورة" required maxlength="120">
         <textarea id="cdesc" rows="3" placeholder="الوصف (يظهر للجميع)" required maxlength="1000"></textarea>
         <select id="cmode"><option value="online">أونلاين</option><option value="onsite">حضورية</option></select>
@@ -126,8 +142,8 @@ const fail = e => { console.error(e); say("خطأ: " + (e.code || e.message)); }
 const day = d => d.toLocaleDateString("en-CA", {timeZone:"Africa/Algiers"});
 const date = t => t?.toDate ? t.toDate().toLocaleString("fr-DZ") : "";
 
-const IC = {stats:"M4 20V10M10 20V4M16 20v-7M22 20H2", services:"M4 7h16v13H4zM9 7V4h6v3", projects:"M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.4l6-.8z", payments:"M3 6h18v12H3zM3 10h18", courses:"M12 4l10 5-10 5L2 9zM6 11v5c3 3 9 3 12 0v-5", users:"M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 8h5", inbox:"M3 5h18v14H3zM3 6l9 7 9-7", content:"M4 20h4L19 9l-4-4L4 16z", settings:"M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4", ai:"M12 3v4M5 8h14v11H5zM9 13h.01M15 13h.01"};
-const GROUPS = {"":{stats:"لوحة القيادة"}, "الطلبات":{services:"طلبات الخدمات", projects:"المشاريع", payments:"طلبات الدفع"}, "المحتوى":{courses:"الدورات", content:"نصوص الموقع"}, "الناس":{users:"المستخدمون", inbox:"الرسائل"}, "النظام":{settings:"الإعدادات والدفع", ai:"API الذكاء"}};
+const IC = {stats:"M4 20V10M10 20V4M16 20v-7M22 20H2", services:"M4 7h16v13H4zM9 7V4h6v3", projects:"M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.4l6-.8z", payments:"M3 6h18v12H3zM3 10h18", courses:"M12 4l10 5-10 5L2 9zM6 11v5c3 3 9 3 12 0v-5", promo:"M3 10v4h4l9 5V5l-9 5zM19 9a4 4 0 0 1 0 6", users:"M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 8h5", inbox:"M3 5h18v14H3zM3 6l9 7 9-7", content:"M4 20h4L19 9l-4-4L4 16z", settings:"M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4", ai:"M12 3v4M5 8h14v11H5zM9 13h.01M15 13h.01"};
+const GROUPS = {"":{stats:"لوحة القيادة"}, "الطلبات":{services:"طلبات الخدمات", projects:"المشاريع", payments:"طلبات الدفع"}, "المحتوى":{courses:"الدورات", content:"نصوص الموقع", promo:"إعلان الدخول"}, "الناس":{users:"المستخدمون", inbox:"الرسائل"}, "النظام":{settings:"الإعدادات والدفع", ai:"API الذكاء"}};
 const TABS = Object.assign({}, ...Object.values(GROUPS));
 for(const [g,items] of Object.entries(GROUPS)){
   if(g) document.querySelector("nav").insertAdjacentHTML("beforeend", `<h6>${g}</h6>`);
@@ -152,7 +168,7 @@ function show(k){
   document.querySelectorAll("section").forEach(s => s.hidden = s.id !== k);
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.k === k));
   $("ttl").textContent = TABS[k]; document.body.classList.remove("open"); scrollTo(0,0);
-  ({services:loadServices, payments:loadPayments, courses:loadCourses, stats:loadStats, users:loadUsers, inbox:loadInbox, projects:loadProjects, content:loadSite, settings:() => Promise.all([loadSite(), loadPay()]), ai:() => providers("list")}[k])()?.catch(fail);
+  ({promo:loadPromo, services:loadServices, payments:loadPayments, courses:loadCourses, stats:loadStats, users:loadUsers, inbox:loadInbox, projects:loadProjects, content:loadSite, settings:() => Promise.all([loadSite(), loadPay()]), ai:() => providers("list")}[k])()?.catch(fail);
 }
 async function loadStats(){
   const from = day(new Date(Date.now() - 31*864e5)), today = day(new Date());
@@ -405,7 +421,7 @@ let crs = [];
 async function loadCourses(){
   crs = await rows("courses", 200);
   const paid = (await db.collection("payments").where("status","==","approved").get()).docs.map(d => d.data());
-  $("clist").innerHTML = crs.map(c => `<div class="card" data-id="${esc(c.id)}"><span class="tag ${c.published ? "approved" : "pending"}">${c.published ? "منشورة" : "مخفية"}</span> <b>${esc(c.title)}</b><br>
+  $("clist").innerHTML = crs.map(c => `<div class="card" data-id="${esc(c.id)}">${safeImg(c.image) ? `<img src="${c.image}" alt="" style="width:100%;max-height:150px;object-fit:cover;border-radius:12px">` : ""}<span class="tag ${c.published ? "approved" : "pending"}">${c.published ? "منشورة" : "مخفية"}</span> <b>${esc(c.title)}</b><br>
     <small>${c.price ? esc(money(c.price)) : "مجانية"} · ${c.mode === "onsite" ? "حضورية" : "أونلاين"} · المشتركون بالدفع: ${paid.filter(p => p.item === c.id).length}</small><br>
     <button data-a="edit">تعديل</button> <button class="alt" data-a="toggle">${c.published ? "إخفاء" : "نشر"}</button> <button class="del" data-a="del">حذف</button></div>`).join("") || "<p>لا توجد دورات، أضف أول دورة.</p>";
 }
@@ -419,6 +435,8 @@ $("cform").onsubmit = async e => {
     const ref = v("cid") ? db.collection("courses").doc(v("cid")) : db.collection("courses").doc();
     const data = {title:v("ctitle"), desc:v("cdesc"), mode:v("cmode"), price, date:v("cdate"), duration:v("cdur"), published:$("cpub").checked};
     if(!v("cid")) data.createdAt = stamp();
+    if($("cnoimg").checked) data.image = "";
+    if($("cimg").files[0]) data.image = await shrink($("cimg").files[0], 900, 180000);
     const batch = db.batch();
     batch.set(ref, data, {merge:true});
     batch.set(ref.collection("content").doc("main"), {video:v("cvideo"), link:v("clink"), text:v("ctext")});
@@ -437,6 +455,42 @@ $("clist").onclick = async e => {
     if(a === "toggle") await ref.update({published:!c.published});
     else { if(!confirm("حذف الدورة ومحتواها؟")) return; const b = db.batch(); b.delete(ref.collection("content").doc("main")); b.delete(ref); await b.commit(); }
     say("تم"); await loadCourses();
+  }catch(err){ fail(err) }
+};
+
+/* تصغير الصور حتى تدخل في وثيقة Firestore */
+const safeImg = s => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s || "");
+async function shrink(file, side, max){
+  const url = URL.createObjectURL(file), img = new Image(); img.src = url; await img.decode(); URL.revokeObjectURL(url);
+  for(let w = side; w > 100; w *= .8){
+    const k = Math.min(1, w / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = img.width * k; c.height = img.height * k;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    const out = c.toDataURL("image/jpeg", .78); if(out.length <= max) return out;
+  }
+  throw new Error("الصورة كبيرة جداً");
+}
+
+/* ---------- إعلان الدخول (config/site.promo) ---------- */
+const PF = ["title","text","video","link","linkText","mode","hours","delay","close","from","to"];
+let promo = {};
+const promoPrev = () => $("mprev").innerHTML = safeImg(promo.image) ? `<img src="${promo.image}" alt="" style="max-width:100%;max-height:180px;border-radius:12px">` : "";
+async function loadPromo(){
+  promo = (await db.collection("config").doc("site").get()).data()?.promo || {};
+  $("mform").reset(); $("mon").checked = !!promo.on;
+  PF.forEach(k => { if(promo[k] !== undefined) $("m" + k).value = promo[k]; }); promoPrev();
+}
+$("mform").onsubmit = async e => {
+  e.preventDefault();
+  try{
+    const v = id => $(id).value.trim(), n = (id, d) => { const x = parseInt(v(id)); return Number.isFinite(x) ? Math.max(0, x) : d; };
+    if(v("mvideo") && !v("mvideo").startsWith("https://")) return say("رابط الفيديو لازم يبدأ بـ https://");
+    if(v("mlink") && !/^(https:\/\/|#)/.test(v("mlink"))) return say("رابط الزر يبدأ بـ https:// أو #");
+    let image = $("mnoimg").checked ? "" : promo.image || "";
+    if($("mimg").files[0]) image = await shrink($("mimg").files[0], 1000, 400000);
+    const data = {on:$("mon").checked, title:v("mtitle"), text:v("mtext"), image, video:v("mvideo"), link:v("mlink"), linkText:v("mlinkText"), mode:v("mmode"), hours:n("mhours",24) || 1, delay:n("mdelay",0), close:Math.min(30, n("mclose",5)), from:v("mfrom"), to:v("mto"), v:Date.now()};
+    await db.collection("config").doc("site").set({promo:data}, {merge:true});
+    promo = data; promoPrev(); $("mimg").value = ""; $("mnoimg").checked = false; say("تم حفظ الإعلان");
   }catch(err){ fail(err) }
 };
 
