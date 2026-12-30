@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>idea go | الإدارة</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Cairo,system-ui,sans-serif;background:#f5f7fb;color:#0d1530;line-height:1.7}
+[hidden]{display:none!important}
+header{background:#0a1030;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+main{width:min(900px,94%);margin:14px auto 40px}
+.card{background:#fff;border:1px solid #e4e8f2;border-radius:18px;padding:16px;margin-bottom:12px;overflow-wrap:anywhere}
+input,textarea,select{width:100%;font:inherit;padding:10px 12px;border:1.5px solid #e4e8f2;border-radius:12px;margin-bottom:8px;background:#f8f9fd}
+button{font:inherit;font-weight:800;border:0;border-radius:12px;padding:8px 16px;background:linear-gradient(120deg,#2450ff,#00b8a9);color:#fff;cursor:pointer;margin:2px}
+button.alt{background:#eef1f8;color:#0d1530}button.del{background:#d12c4a}
+nav{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}nav button{white-space:nowrap;background:#fff;color:#0d1530}nav button.on{background:#0a1030;color:#fff}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+.stats .card{margin:0;text-align:center}.stats b{display:block;font-size:2rem;color:#2450ff}
+.chart{display:flex;align-items:flex-end;gap:3px;height:150px;direction:ltr}.chart i{flex:1;background:linear-gradient(#00b8a9,#2450ff);border-radius:4px 4px 0 0;min-height:2px}
+.sw{display:flex;gap:10px;align-items:center}.sw input{width:20px;height:20px;margin:0}
+small{color:#5d6786}
+#msg{position:fixed;bottom:12px;inset-inline:5%;background:#0a1030;color:#fff;padding:10px;border-radius:12px;text-align:center}
+.login{max-width:380px;margin:8vh auto}
+</style>
+</head>
+<body>
+<header><b>idea go · الإدارة</b><button id="out" class="alt" hidden>خروج</button></header>
+<main>
+  <form id="login" class="card login">
+    <h3>دخول المدير</h3>
+    <input id="em" type="email" placeholder="الإيميل" dir="ltr" required>
+    <input id="pw" type="password" placeholder="كلمة السر" dir="ltr" required>
+    <button style="width:100%">دخول</button>
+    <p id="lerr"></p>
+  </form>
+  <div id="app" hidden>
+    <nav></nav>
+    <section id="stats">
+      <div class="stats"><div class="card">زيارات اليوم<b id="sDay">-</b></div><div class="card">زيارات الشهر<b id="sMonth">-</b></div><div class="card">المستخدمون<b id="sUsers">-</b></div><div class="card">مشتركو PRO<b id="sPro">-</b></div><div class="card">رسائل وبلاغات جديدة<b id="sNew">-</b></div></div>
+      <div class="card"><small>الزيارات في آخر 30 يوماً</small><div class="chart" id="chart"></div></div>
+      <button id="refresh">تحديث</button>
+    </section>
+    <section id="users" hidden>
+      <input id="find" placeholder="ابحث بالاسم أو الإيميل"><button id="csv" class="alt">تصدير CSV</button><div id="ulist"></div>
+    </section>
+    <section id="inbox" hidden><div id="mlist"></div></section>
+    <section id="content" hidden><div class="card">
+      <label>اللغة</label><select id="cl"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
+      <small>الخانة الفارغة تعني: النص الأصلي للموقع.</small><div id="fields"></div>
+      <button id="saveContent">حفظ النصوص</button>
+    </div></section>
+    <section id="settings" hidden><div class="card">
+      <label>عدد المحاولات المجانية</label><input id="limit" type="number" min="0" max="1000">
+      <label class="sw"><input type="checkbox" id="chatOn">تشغيل الشات</label>
+      <label class="sw"><input type="checkbox" id="maint">وضع الصيانة</label>
+      <button id="saveSettings">حفظ</button>
+    </div></section>
+    <section id="ai" hidden>
+      <form class="card" id="pform">
+        <h3>إضافة أو تعديل API</h3>
+        <input id="pid" type="hidden">
+        <input id="pname" placeholder="الاسم" required>
+        <input id="purl" dir="ltr" required placeholder="URL">
+        <input id="pmodel" dir="ltr" required placeholder="model">
+        <input id="pkey" dir="ltr" type="password" autocomplete="off" placeholder="API key (اتركه فارغاً للإبقاء على القديم)">
+        <button>حفظ</button><button type="reset" class="alt">جديد</button>
+      </form>
+      <div id="plist"></div>
+    </section>
+  </div>
+</main>
+<div id="msg" hidden></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+"use strict";
+const WORKER_URL = "";   // نفس رابط الـ Worker المستعمل في الموقع
+const firebaseConfig = {apiKey:"AIzaSyAEeQam06ADhrSLTelCDEkHt8ycs3IUsAk",authDomain:"ideago-c6d61.firebaseapp.com",projectId:"ideago-c6d61",storageBucket:"ideago-c6d61.firebasestorage.app",messagingSenderId:"95194288729",appId:"1:95194288729:web:d0c6c82fa38ba266add748"};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth(), db = firebase.firestore();
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const say = s => { $("msg").textContent = s; $("msg").hidden = false; clearTimeout(say.t); say.t = setTimeout(() => $("msg").hidden = true, 4000); };
+const fail = e => { console.error(e); say("خطأ: " + (e.code || e.message)); };
+const day = d => d.toLocaleDateString("en-CA", {timeZone:"Africa/Algiers"});
+const date = t => t?.toDate ? t.toDate().toLocaleString("fr-DZ") : "";
+
+const TABS = {stats:"الإحصائيات", users:"المستخدمون", inbox:"الرسائل", content:"المحتوى", settings:"الإعدادات", ai:"API الذكاء"};
+for(const [k,v] of Object.entries(TABS)){
+  const b = document.createElement("button"); b.textContent = v; b.dataset.k = k; b.onclick = () => show(k);
+  document.querySelector("nav").append(b);
+}
+let users = [], site = {};
+function show(k){
+  document.querySelectorAll("section").forEach(s => s.hidden = s.id !== k);
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.k === k));
+  ({stats:loadStats, users:loadUsers, inbox:loadInbox, content:loadSite, settings:loadSite, ai:() => providers("list")}[k])()?.catch(fail);
+}
+async function loadStats(){
+  const from = day(new Date(Date.now() - 31*864e5)), today = day(new Date());
+  const [v,u,m] = await Promise.all([
+    db.collection("stats").where(firebase.firestore.FieldPath.documentId(), ">=", from).get(),
+    db.collection("users").get(),
+    db.collection("messages").where("status","==","new").get()]);
+  const n = {}; v.forEach(d => n[d.id] = d.data().visits || 0);
+  const days = [...Array(30)].map((_,i) => day(new Date(Date.now() - (29-i)*864e5)));
+  $("sDay").textContent = n[today] || 0;
+  $("sMonth").textContent = Object.entries(n).filter(([k]) => k.startsWith(today.slice(0,7))).reduce((a,[,x]) => a+x, 0);
+  $("sUsers").textContent = u.size;
+  $("sPro").textContent = u.docs.filter(d => d.data().plan === "pro").length;
+  $("sNew").textContent = m.size;
+  const max = Math.max(1, ...days.map(d => n[d] || 0));
+  $("chart").innerHTML = days.map(d => `<i style="height:${(n[d]||0)/max*100}%" title="${d}: ${n[d]||0}"></i>`).join("");
+}
+async function loadUsers(){
+  users = (await db.collection("users").get()).docs.map(d => ({id:d.id, ...d.data()}));
+  drawUsers();
+}
+function drawUsers(){
+  const q = $("find").value.toLowerCase();
+  $("ulist").innerHTML = users.filter(u => `${u.name} ${u.email}`.toLowerCase().includes(q)).map(u =>
+    `<div class="card" data-id="${esc(u.id)}"><b>${esc(u.name || "-")}</b><br><span dir="ltr">${esc(u.email)}</span><br>
+    <small>الخطة: ${esc(u.plan)} · المحاولات المستعملة: ${esc(u.uses)} · ${date(u.createdAt)}</small><br>
+    <button data-a="pro">تفعيل PRO</button><button class="alt" data-a="free">مجاني</button><button class="alt" data-a="reset">تصفير المحاولات</button>
+    <button class="alt" data-a="ban">حظر</button><button class="del" data-a="del">حذف البيانات</button></div>`).join("") || "<p>لا يوجد مستخدمون</p>";
+}
+$("find").oninput = drawUsers;
+$("ulist").onclick = async e => {
+  const a = e.target.dataset.a; if(!a) return;
+  const ref = db.collection("users").doc(e.target.closest("[data-id]").dataset.id);
+  try{
+    if(a === "del"){ if(!confirm("حذف بيانات المستخدم؟ (حساب الدخول يُحذف من Firebase Console)")) return; await ref.delete(); }
+    else await ref.update({pro:{plan:"pro"}, free:{plan:"free"}, reset:{uses:0}, ban:{plan:"banned"}}[a]);
+    say("تم"); await loadUsers();
+  }catch(err){ fail(err) }
+};
+$("csv").onclick = () => {
+  const cell = v => `"${String(v ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g,'""')}"`;
+  const rows = [["name","email","plan","uses"], ...users.map(u => [u.name,u.email,u.plan,u.uses])];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\n")], {type:"text/csv"}));
+  a.download = "users.csv"; a.click();
+};
+async function loadInbox(){
+  const s = await db.collection("messages").orderBy("createdAt","desc").limit(200).get();
+  $("mlist").innerHTML = s.docs.map(d => { const m = d.data(); return `<div class="card" data-id="${esc(d.id)}">
+    <b>${m.type === "report" ? "⚠ بلاغ" : "رسالة"}${m.status === "new" ? " · جديد" : ""}</b> — ${esc(m.name)}<br><span dir="ltr">${esc(m.email)}</span>
+    <p style="white-space:pre-wrap">${esc(m.text)}</p><small>${date(m.createdAt)}</small><br>
+    <button data-a="read">تمت المعالجة</button>${m.email ? `<button class="alt" data-a="reply" data-m="${esc(m.email)}">رد</button>` : ""}<button class="del" data-a="del">حذف</button></div>` }).join("") || "<p>لا توجد رسائل</p>";
+}
+$("mlist").onclick = async e => {
+  const a = e.target.dataset.a; if(!a) return;
+  if(a === "reply") return location.href = "mailto:" + encodeURIComponent(e.target.dataset.m);
+  const ref = db.collection("messages").doc(e.target.closest("[data-id]").dataset.id);
+  try{ if(a === "del"){ if(!confirm("حذف؟")) return; await ref.delete() } else await ref.update({status:"done"}); await loadInbox() }catch(err){ fail(err) }
+};
+
+const FIELDS = {announcement:"شريط إعلان أعلى الموقع", h1a:"العنوان (السطر 1)", h1b:"العنوان (السطر 2)", lead:"الوصف تحت العنوان", start:"زر ابدأ", submit:"عنوان استمارة الفكرة", go:"زر تطوير الفكرة", hi:"ترحيب المساعد", signLead:"نص نافذة التسجيل", payTitle:"عنوان نافذة الدفع", payLead:"نص نافذة الدفع", about:"من نحن"};
+async function loadSite(){
+  site = (await db.collection("config").doc("site").get()).data() || {};
+  $("limit").value = site.limit ?? 5; $("chatOn").checked = site.chatOn !== false; $("maint").checked = !!site.maintenance;
+  drawFields();
+}
+function drawFields(){
+  const v = site.texts?.[$("cl").value] || {};
+  $("fields").innerHTML = Object.entries(FIELDS).map(([k,l]) => `<label>${l}</label><textarea rows="2" data-f="${k}" dir="auto">${esc(v[k])}</textarea>`).join("");
+}
+$("cl").onchange = drawFields;
+const save = data => db.collection("config").doc("site").set(data, {merge:true}).then(() => say("تم الحفظ")).catch(fail);
+$("saveContent").onclick = () => {
+  const l = $("cl").value, v = {};
+  document.querySelectorAll("[data-f]").forEach(t => v[t.dataset.f] = t.value.trim());
+  site.texts = {...site.texts, [l]:v}; save({texts:{[l]:v}});
+};
+$("saveSettings").onclick = () => save({limit: Math.max(0, parseInt($("limit").value) || 0), chatOn:$("chatOn").checked, maintenance:$("maint").checked});
+
+async function providers(action, extra = {}){
+  if(!WORKER_URL){ $("plist").innerHTML = '<div class="card">أضف رابط الـ Worker في WORKER_URL داخل admin.html</div>'; return; }
+  const r = await fetch(WORKER_URL, {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer " + await auth.currentUser.getIdToken()}, body:JSON.stringify({type:"admin", action, ...extra})});
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(d.error || r.status);
+  $("plist").innerHTML = d.list.map(p => `<div class="card" data-id="${esc(p.id)}"><b>${esc(p.name)}</b>${p.id === d.active ? " ✅ مفعّل" : ""}<br>
+    <small dir="ltr">${esc(p.model)} · ${esc(p.hint)}<br>${esc(p.url)}</small><br>
+    <button data-a="activate">تفعيل</button><button class="alt" data-a="edit">تعديل</button><button class="del" data-a="delete">حذف</button></div>`).join("") || '<div class="card">لا يوجد API مضاف. يُستعمل OPENROUTER_KEY المحفوظ في Cloudflare.</div>';
+  providers.list = d.list;
+}
+const blank = () => { $("pid").value = ""; $("purl").value = "https://openrouter.ai/api/v1/chat/completions"; $("pmodel").value = "openrouter/free"; };
+$("pform").onreset = () => setTimeout(blank);
+$("pform").onsubmit = async e => {
+  e.preventDefault();
+  try{ await providers("save", {provider:{id:$("pid").value, name:$("pname").value, url:$("purl").value.trim(), model:$("pmodel").value.trim(), key:$("pkey").value.trim()}}); $("pform").reset(); say("تم الحفظ") }catch(err){ fail(err) }
+};
+$("plist").onclick = async e => {
+  const a = e.target.dataset.a; if(!a) return;
+  const id = e.target.closest("[data-id]").dataset.id, p = providers.list.find(x => x.id === id);
+  if(a === "edit"){ $("pid").value = id; $("pname").value = p.name; $("purl").value = p.url; $("pmodel").value = p.model; $("pkey").value = ""; return scrollTo(0,0); }
+  if(a === "delete" && !confirm("حذف هذا الـ API؟")) return;
+  try{ await providers(a, {id}) }catch(err){ fail(err) }
+};
+
+$("login").onsubmit = e => { e.preventDefault(); $("lerr").textContent = ""; auth.signInWithEmailAndPassword($("em").value, $("pw").value).catch(err => $("lerr").textContent = "تعذّر الدخول (" + err.code + ")"); };
+$("out").onclick = () => auth.signOut();
+auth.onAuthStateChanged(async u => {
+  $("app").hidden = true; $("out").hidden = !u; $("login").hidden = false;
+  if(!u){ ["ulist","mlist","plist"].forEach(i => $(i).innerHTML = ""); users = []; return; }
+  try{
+    if(!(await db.collection("admins").doc(u.uid).get()).exists) throw {code:"not-admin"};
+    $("login").hidden = true; $("app").hidden = false; blank(); show("stats");
+  }catch(e){ $("lerr").textContent = `هذا الحساب ليس مديراً (${e.code}). الـ UID تاعك: ${u.uid}`; }
+});
+</script>
+</body>
+</html>
